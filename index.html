@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Nest — savings &amp; spending</title>
+  <meta name="description" content="A calm, private money app for households. Track savings goals, everyday spending and budgets. Your account and figures stay on your device, and it works offline." />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#eef2ec" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#080d0a" media="(prefers-color-scheme: dark)" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/logo.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Nest" />
+  <meta name="application-name" content="Nest" />
+  <meta name="format-detection" content="telephone=no" />
+  <script>
+    (function () {
+      try {
+        var saved = JSON.parse(localStorage.getItem("nest.savings.v1") || "null");
+        var pref = saved && saved.settings && saved.settings.theme ? saved.settings.theme : "auto";
+        var dark = pref === "dark" || (pref === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      } catch (e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/styles.css" />
+  <link rel="stylesheet" href="assets/pages.css" />
+</head>
+<body>
+  <div class="splash" id="splash">
+    <div class="splash-glow" aria-hidden="true"></div>
+    <div class="splash-inner">
+      <img class="splash-logo" src="icons/logo.svg" alt="" width="88" height="88" />
+      <div class="splash-word">Nest</div>
+      <div class="splash-tag">savings &amp; spending</div>
+      <div class="splash-bar" aria-hidden="true"><span></span></div>
+    </div>
+    <p class="splash-foot">Private by design · stays on this device</p>
+    <span class="sr-only" role="status">Loading Nest</span>
+  </div>
+
+  <a class="skip" href="#view">Skip to content</a>
+
+  <div class="bg" aria-hidden="true">
+    <span class="orb orb-a"></span>
+    <span class="orb orb-b"></span>
+    <span class="orb orb-c"></span>
+    <span class="orb orb-d"></span>
+    <div class="grain"></div>
+  </div>
+
+  <div class="app">
+    <header class="topbar glass">
+      <div class="topbar-inner">
+        <a class="brand" href="#overview" data-view="overview" aria-label="Nest home">
+          <span class="brand-mark" aria-hidden="true">
+            <img src="icons/logo.svg" alt="" width="30" height="30" />
+          </span>
+          <span class="brand-text"><strong>Nest</strong><span>savings &amp; spending</span></span>
+        </a>
+
+        <nav class="tabs" aria-label="Sections">
+          <button class="tab" type="button" data-view="overview">Overview</button>
+          <button class="tab" type="button" data-view="goals">Goals</button>
+          <button class="tab" type="button" data-view="spending">Spending</button>
+          <button class="tab" type="button" data-view="activity">Activity</button>
+          <button class="tab" type="button" data-view="people">People</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch theme"></button>
+          <button class="icon-btn" id="open-settings" type="button" data-view="settings" aria-label="Settings"></button>
+          <button class="btn primary" id="add-entry" type="button" aria-label="New entry">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            <span class="btn-label">New entry</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="view" id="view" tabindex="-1"></main>
+
+    <footer class="foot">
+      <span>Nest · Local-first. Your data stays in this browser.</span>
+      <button class="link-btn" type="button" data-view="settings">Back up or export</button>
+    </footer>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" role="status" aria-live="polite"></div>
+
+  <noscript><p class="noscript">Nest needs JavaScript enabled to work.</p></noscript>
+
+  <script src="assets/splash.js"></script>
+  <script src="assets/lock.js"></script>
+  <script src="assets/store.js"></script>
+  <script src="assets/ui.js"></script>
+  <script src="assets/app.js"></script>
+  <script src="assets/app2.js"></script>
+  <script src="assets/views.js"></script>
+  <script src="assets/views2.js"></script>
+  <script src="assets/views3.js"></script>
+  <script>
+    // Installs the offline shell when served over http(s). Opening the file
+    // directly still works; browsers only allow service workers on a server.
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("sw.js").catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
