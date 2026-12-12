@@ -1,6 +1,6 @@
 /* Nest service worker — keeps the app shell available offline.
    Bump CACHE when the shell files change so installed copies update. */
-const CACHE = 'nest-shell-v7';
+const CACHE = 'nest-shell-v12';
 
 const SHELL = [
   './',
@@ -8,7 +8,13 @@ const SHELL = [
   './manifest.webmanifest',
   './assets/styles.css',
   './assets/pages.css',
+  './assets/version.js',
   './assets/splash.js',
+  './assets/qrcode.js',
+  './assets/install.js',
+  './assets/share.js',
+  './assets/help.js',
+  './assets/update.js',
   './assets/lock.js',
   './icons/logo.svg',
   './assets/store.js',
@@ -20,16 +26,24 @@ const SHELL = [
   './assets/views3.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
+  // On a first visit, take over straight away. On an update, keep the new
+  // worker waiting so the page can offer a clear refresh prompt.
+  const firstInstall = !self.registration.active;
   event.waitUntil(
     caches
       .open(CACHE)
       .then((cache) => cache.addAll(SHELL))
-      .then(() => self.skipWaiting()),
+      .then(() => (firstInstall ? self.skipWaiting() : undefined)),
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {

@@ -29,6 +29,7 @@
   function isISODate(s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s)) && !isNaN(parseISO(s)); }
   function keyOf(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1); }
   function addMonths(d, n) { return new Date(d.getFullYear(), d.getMonth() + n, 1); }
+  function daysInMonth(d) { return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); }
   function monthLabel(key) {
     return parseISO(key + "-01").toLocaleDateString(undefined, { month: "long", year: "numeric" });
   }
@@ -65,7 +66,8 @@
       members: [],
       goals: [],
       categories: [],
-      transactions: []
+      transactions: [],
+      recurring: []
     };
 
     var seen = {};
@@ -129,7 +131,30 @@
         goalId: goalIds[t.goalId] ? t.goalId : null,
         categoryId: catIds[t.categoryId] ? t.categoryId : null,
         memberId: memIds[t.memberId] ? t.memberId : null,
+        recurringId: typeof t.recurringId === "string" ? t.recurringId : null,
         note: String(t.note || "").slice(0, 140)
+      });
+    });
+
+    (Array.isArray(d.recurring) ? d.recurring : []).forEach(function (r) {
+      if (!r || typeof r !== "object") return;
+      var type = r.type === "bill" ? "expense" : r.type;
+      if (["expense", "income", "save"].indexOf(type) < 0) return;
+      var amount = parseAmount(r.amount);
+      if (!(amount > 0)) return;
+      var day = Math.min(28, Math.max(1, Math.round(num(r.day, 1))));
+      out.recurring.push({
+        id: typeof r.id === "string" && r.id ? r.id : uid(),
+        type: type,
+        amount: amount,
+        day: day,
+        goalId: goalIds[r.goalId] ? r.goalId : null,
+        categoryId: catIds[r.categoryId] ? r.categoryId : null,
+        memberId: memIds[r.memberId] ? r.memberId : null,
+        note: String(r.note || "").slice(0, 140),
+        active: r.active !== false,
+        lastRun: /^\d{4}-\d{2}$/.test(String(r.lastRun || "")) ? r.lastRun : "",
+        createdAt: isISODate(r.createdAt) ? r.createdAt : todayISO()
       });
     });
 
@@ -154,7 +179,8 @@
         { id: uid(), name: "Health", icon: "heart", color: "#db2777", budget: 0 },
         { id: uid(), name: "Fun & gifts", icon: "gift", color: "#d97706", budget: 0 }
       ],
-      transactions: []
+      transactions: [],
+      recurring: []
     });
   }
 
@@ -248,7 +274,13 @@
       members: members,
       goals: goals,
       categories: categories,
-      transactions: tx
+      transactions: tx,
+      recurring: [
+        { id: "rec-rent", type: "expense", amount: 24000, day: 5, categoryId: "cat-home", memberId: "mem-you", note: "Rent", active: true, lastRun: keyOf(now) },
+        { id: "rec-internet", type: "expense", amount: 3000, day: 12, categoryId: "cat-phone", memberId: "mem-you", note: "Home internet", active: true, lastRun: keyOf(now) },
+        { id: "rec-salary", type: "income", amount: 88000, day: 27, categoryId: null, memberId: "mem-you", note: "Salary", active: true, lastRun: keyOf(now) },
+        { id: "rec-transfer", type: "save", amount: 12000, day: 4, categoryId: null, goalId: "goal-emergency", memberId: "mem-you", note: "Monthly transfer", active: true, lastRun: keyOf(now) }
+      ]
     };
     return normalize(state);
   }
@@ -451,15 +483,115 @@
     return { spent: spent, budget: budget };
   }
 
+  /* ---------------- recurring schedules ---------------- */
+
+  function nextDue(r, from) {
+    var base = from ? new Date(from.getFullYear(), from.getMonth(), from.getDate()) : new Date();
+    for (var i = 0; i < 4; i += 1) {
+      var month = new Date(base.getFullYear(), base.getMonth() + i, 1);
+      var d = new Date(month.getFullYear(), month.getMonth(), Math.min(r.day, daysInMonth(month)));
+      if (d < base) continue;
+      if (r.lastRun === keyOf(d)) continue;
+      return d;
+    }
+    return null;
+  }
+
+  function recurringLabel(r) {
+    if (r.type === "income") return "Income";
+    if (r.type === "save") return "Transfer";
+    return "Bill";
+  }
+
+  function upcomingRecurring(state, daysAhead) {
+    var today = new Date();
+    today.setHours(0, 0, 0, 0);
+    var end = new Date(today);
+    end.setDate(end.getDate() + (daysAhead || 45));
+    var out = [];
+    (state.recurring || []).forEach(function (r) {
+      if (!r.active) return;
+      for (var i = 0; i < 3; i += 1) {
+        var month = new Date(today.getFullYear(), today.getMonth() + i, 1);
+        var due = new Date(month.getFullYear(), month.getMonth(), Math.min(r.day, daysInMonth(month)));
+        if (due < today || due > end) continue;
+        if (r.lastRun === keyOf(due)) continue;
+        out.push({
+          rec: r,
+          date: iso(due),
+          days: Math.round((due - today) / 86400000),
+          label: recurringLabel(r)
+        });
+      }
+    });
+    out.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    return out;
+  }
+
+  function postDueRecurring(state) {
+    var today = new Date();
+    var key = keyOf(today);
+    var day = today.getDate();
+    var posted = [];
+    (state.recurring || []).forEach(function (r) {
+      if (!r.active) return;
+      if (r.lastRun === key) return;
+      if (r.day > day) return;
+      var due = new Date(today.getFullYear(), today.getMonth(), Math.min(r.day, daysInMonth(today)));
+      var tx = {
+        id: uid(),
+        type: r.type,
+        amount: r.amount,
+        date: iso(due),
+        goalId: r.goalId || null,
+        categoryId: r.categoryId || null,
+        memberId: r.memberId || null,
+        recurringId: r.id,
+        note: r.note || recurringLabel(r)
+      };
+      state.transactions.push(tx);
+      r.lastRun = key;
+      posted.push(tx);
+    });
+    return posted;
+  }
+
+  function safeToSpend(state) {
+    var today = new Date();
+    var key = keyOf(today);
+    var day = today.getDate();
+    var budget = Math.max(0, Number(state.settings.monthlyBudget) || 0);
+    var spent = flowForMonth(state, key).spent;
+    var upcoming = 0;
+    (state.recurring || []).forEach(function (r) {
+      if (!r.active || r.type !== "expense") return;
+      if (r.lastRun === key) return;
+      if (r.day > day) upcoming += r.amount;
+    });
+    var daysLeft = Math.max(1, daysInMonth(today) - day + 1);
+    var left = budget - spent - upcoming;
+    return {
+      budget: budget,
+      spent: spent,
+      upcoming: upcoming,
+      left: left,
+      daysLeft: daysLeft,
+      perDay: left > 0 ? left / daysLeft : 0,
+      pct: budget > 0 ? spent / budget : 0
+    };
+  }
+
   window.NestStore = {
     KEY: KEY, VERSION: VERSION, COLORS: COLORS, GOAL_ICONS: GOAL_ICONS, CATEGORY_ICONS: CATEGORY_ICONS,
     uid: uid, iso: iso, todayISO: todayISO, parseISO: parseISO, isISODate: isISODate, keyOf: keyOf,
-    addMonths: addMonths, monthLabel: monthLabel, shortMonth: shortMonth, parseAmount: parseAmount,
+    addMonths: addMonths, daysInMonth: daysInMonth, monthLabel: monthLabel, shortMonth: shortMonth, parseAmount: parseAmount,
     load: load, save: save, blank: blank, seed: seed, normalize: normalize,
     activeGoals: activeGoals, goalBalance: goalBalance, goalStats: goalStats, totals: totals,
     flowForMonth: flowForMonth, monthKeys: monthKeys, monthlyFlows: monthlyFlows, spendFlows: spendFlows,
     averageMonthly: averageMonthly, projection: projection, spendingByCategory: spendingByCategory,
     monthExpenses: monthExpenses, memberTotals: memberTotals, allocation: allocation,
-    spendingAllocation: spendingAllocation, categoryTotals: categoryTotals
+    spendingAllocation: spendingAllocation, categoryTotals: categoryTotals,
+    nextDue: nextDue, recurringLabel: recurringLabel, upcomingRecurring: upcomingRecurring,
+    postDueRecurring: postDueRecurring, safeToSpend: safeToSpend
   };
 })();

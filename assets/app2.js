@@ -313,7 +313,189 @@
     }
   }
 
+  /* ---------------- recurring bill / income ---------------- */
+
+  function openRecurring(rec) {
+    var target = null;
+    if (rec) {
+      target = A.state.recurring.filter(function (x) { return x.id === rec.id; })[0] || null;
+    }
+    var editing = !!target;
+
+    var amountInput = U.h("input", {
+      class: "input", inputmode: "decimal", placeholder: "0", "data-autofocus": "",
+      value: target ? String(target.amount) : "", "aria-label": "Amount"
+    });
+    var amountErr = U.h("p", { class: "field-error", hidden: true });
+    var amountWrap = U.h("div", { class: "field" },
+      U.h("label", {}, "Amount"),
+      U.h("div", { class: "input-group" }, U.h("span", { class: "prefix" }, A.state.currency), amountInput),
+      amountErr
+    );
+
+    var typeSelect = U.h("select", { class: "input", "aria-label": "Kind of recurring money" },
+      [
+        { value: "expense", label: "Bill or spending" },
+        { value: "income", label: "Income" },
+        { value: "save", label: "Transfer to savings" }
+      ].map(function (o) {
+        return U.h("option", { value: o.value, selected: (target ? target.type : "expense") === o.value }, o.label);
+      })
+    );
+
+    var daySelect = U.h("select", { class: "input", "aria-label": "Day of the month" },
+      Array.from({ length: 28 }, function (_, i) {
+        var d = i + 1;
+        return U.h("option", { value: String(d), selected: (target ? target.day : 1) === d }, String(d));
+      })
+    );
+
+    var catSelect = U.h("select", { class: "input", "aria-label": "Category" },
+      [{ value: "", label: "No category" }].concat(A.state.categories.map(function (c) {
+        return { value: c.id, label: c.name };
+      })).map(function (o) {
+        return U.h("option", { value: o.value, selected: target && target.categoryId === o.value }, o.label);
+      })
+    );
+
+    var goalSelect = U.h("select", { class: "input", "aria-label": "Savings goal" },
+      [{ value: "", label: "General savings" }].concat(A.state.goals.filter(function (g) { return !g.archived; }).map(function (g) {
+        return { value: g.id, label: g.name };
+      })).map(function (o) {
+        return U.h("option", { value: o.value, selected: target && target.goalId === o.value }, o.label);
+      })
+    );
+
+    var personSelect = U.h("select", { class: "input", "aria-label": "Person" },
+      [{ value: "", label: "Household" }].concat(A.state.members.map(function (m) {
+        return { value: m.id, label: m.name };
+      })).map(function (o) {
+        return U.h("option", { value: o.value, selected: target && target.memberId === o.value }, o.label);
+      })
+    );
+
+    var noteInput = U.h("input", {
+      class: "input", maxlength: "60", autocomplete: "off", placeholder: "e.g. Rent, internet, salary",
+      value: target ? target.note || "" : ""
+    });
+
+    var catField = U.field("Category", catSelect).wrap;
+    var goalField = U.field("Savings goal", goalSelect).wrap;
+
+    function syncType() {
+      catField.hidden = typeSelect.value !== "expense";
+      goalField.hidden = typeSelect.value !== "save";
+    }
+    typeSelect.addEventListener("change", syncType);
+
+    var pauseBtn = null;
+    if (editing) {
+      pauseBtn = U.h("button", {
+        class: "btn sm ghost", type: "button",
+        onclick: function () {
+          target.active = !target.active;
+          A.persist();
+          m.close();
+          A.render();
+          U.toast(target.active ? "Schedule resumed" : "Schedule paused");
+        }
+      }, target.active ? "Pause schedule" : "Resume schedule");
+    }
+
+    var form = U.h("form", {
+      class: "form", novalidate: true,
+      onsubmit: function (e) { e.preventDefault(); submit(); }
+    },
+      amountWrap,
+      U.field("Money", typeSelect).wrap,
+      U.field("Day of month", daySelect, "Nest posts it once a month when you open the app on or after this day.").wrap,
+      catField,
+      goalField,
+      U.field("Person", personSelect).wrap,
+      U.field("Label (optional)", noteInput, "Shown in Activity and Upcoming.").wrap,
+      pauseBtn ? U.h("div", { class: "rec-form-actions" }, pauseBtn) : null,
+      U.h("button", { type: "submit", class: "sr-only", tabindex: "-1" }, "Save schedule")
+    );
+
+    var footer = [];
+    if (editing) {
+      footer.push(U.h("button", {
+        class: "btn ghost sm left", type: "button",
+        onclick: function () {
+          m.close();
+          A.confirmDialog({
+            title: "Remove this schedule?",
+            message: "Entries already posted stay in Activity. Future bills or income from this schedule will stop.",
+            confirmLabel: "Remove schedule",
+            danger: true,
+            onConfirm: function () {
+              A.state.recurring = A.state.recurring.filter(function (x) { return x.id !== target.id; });
+              A.persist();
+              A.render();
+              U.toast("Schedule removed");
+            }
+          });
+        }
+      }, "Delete"));
+    }
+    footer.push(U.h("button", { class: "btn ghost", type: "button", onclick: function () { m.close(); } }, "Cancel"));
+    footer.push(U.h("button", { class: "btn primary", type: "button", onclick: submit }, editing ? "Save changes" : "Add schedule"));
+
+    var m = U.modal({
+      title: editing ? "Edit schedule" : "New recurring money",
+      subtitle: "Rent, subscriptions, salary or a monthly transfer. Nothing is sent anywhere.",
+      content: form,
+      footer: footer
+    });
+
+    function submit() {
+      var amount = S.parseAmount(amountInput.value);
+      if (!(amount > 0)) {
+        amountErr.textContent = "Enter an amount greater than zero.";
+        amountErr.hidden = false;
+        amountInput.setAttribute("aria-invalid", "true");
+        amountInput.focus();
+        return;
+      }
+      amountErr.hidden = true;
+      amountInput.removeAttribute("aria-invalid");
+
+      var type = typeSelect.value;
+      var day = Math.min(28, Math.max(1, Number(daySelect.value) || 1));
+      var fallback = type === "income" ? "Recurring income"
+        : type === "save" ? "Monthly transfer"
+          : "Recurring bill";
+      var payload = {
+        type: type,
+        amount: amount,
+        day: day,
+        categoryId: type === "expense" ? catSelect.value || null : null,
+        goalId: type === "save" ? goalSelect.value || null : null,
+        memberId: personSelect.value || null,
+        note: noteInput.value.trim().slice(0, 60) || fallback,
+        active: target ? target.active : true
+      };
+
+      if (editing) {
+        Object.assign(target, payload);
+      } else {
+        A.state.recurring.push(Object.assign({
+          id: S.uid(),
+          lastRun: day <= new Date().getDate() ? S.keyOf(new Date()) : "",
+          createdAt: S.todayISO()
+        }, payload));
+      }
+      A.persist();
+      m.close();
+      A.render();
+      U.toast(editing ? "Schedule updated" : "Schedule added");
+    }
+
+    syncType();
+  }
+
   A.openGoal = openGoal;
   A.openCategory = openCategory;
   A.openMember = openMember;
+  A.openRecurring = openRecurring;
 })();

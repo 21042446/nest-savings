@@ -74,6 +74,42 @@
     return t.note || "Money in";
   };
 
+  function findById(list, id) {
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    return null;
+  }
+
+  H.ordinal = function (n) {
+    var v = n % 100;
+    var suffix = ["th", "st", "nd", "rd"];
+    return n + (suffix[(v - 20) % 10] || suffix[v] || suffix[0]);
+  };
+
+  H.recName = function (r, state) {
+    if (r.note) return r.note;
+    if (r.type === "expense") {
+      var cat = findById(state.categories, r.categoryId);
+      return cat ? cat.name : "Recurring bill";
+    }
+    if (r.type === "save") {
+      var goal = findById(state.goals, r.goalId);
+      return goal ? goal.name : "Savings transfer";
+    }
+    return "Recurring income";
+  };
+
+  H.recIcon = function (r, state) {
+    if (r.type === "expense") {
+      var cat = findById(state.categories, r.categoryId);
+      return cat ? cat.icon : "calendar";
+    }
+    if (r.type === "save") {
+      var goal = findById(state.goals, r.goalId);
+      return goal ? goal.icon : "piggy";
+    }
+    return "arrow-up";
+  };
+
   H.txRow = function (t, state, opts) {
     opts = opts || {};
     var meta = TYPE_META[t.type];
@@ -219,6 +255,68 @@
     return U.h("div", { class: "charts" }, line, donut);
   }
 
+  function moneyRow(state) {
+    var safe = S.safeToSpend(state);
+    var budget = Math.max(0, Number(state.settings.monthlyBudget) || 0);
+    var due = S.upcomingRecurring(state, 45);
+    var shown = due.slice(0, 4);
+
+    var safePanel = U.h("section", { class: "glass safe-card" });
+    safePanel.appendChild(H.cardHead("Safe to spend", "Your budget, minus spending and bills still due"));
+    if (budget <= 0) {
+      safePanel.appendChild(U.empty("wallet", "Set a spending budget",
+        "Add a monthly spending budget in Settings, and Nest will show what is safe to spend after bills.",
+        "Open settings", function () { A.go("settings"); }));
+    } else {
+      var over = safe.left < 0;
+      safePanel.appendChild(U.h("div", { class: "safe-body" },
+        U.h("p", { class: "safe-label" }, over ? "Over the safe amount" : "Left for the rest of the month"),
+        U.h("p", { class: "safe-amount num" + (over ? " over" : "") }, (over ? "−" : "") + U.money(Math.abs(safe.left))),
+        U.h("p", { class: "safe-sub" }, over
+          ? "Spending is ahead of the budget with " + safe.daysLeft + (safe.daysLeft === 1 ? " day" : " days") + " left."
+          : "About " + U.money(Math.round(safe.perDay)) + " a day for " + safe.daysLeft + (safe.daysLeft === 1 ? " day" : " days") + "."),
+        U.bar(Math.min(1, safe.pct), { size: "md", tone: over ? "over" : safe.pct > 0.85 ? "warn" : "" }),
+        U.h("div", { class: "safe-split" },
+          U.h("span", {}, "Spent ", U.h("b", {}, U.money(safe.spent))),
+          U.h("span", {}, "Bills due ", U.h("b", {}, U.money(safe.upcoming))),
+          U.h("span", {}, "Budget ", U.h("b", {}, U.money(budget)))
+        )
+      ));
+    }
+
+    var addBtn = U.h("button", {
+      class: "btn sm", type: "button",
+      onclick: function () { A.openRecurring(null); }
+    }, U.icon("plus", 14), "Add");
+
+    var upcomingPanel = U.h("section", { class: "glass" },
+      H.cardHead("Upcoming", due.length ? "Next 6 weeks of scheduled money" : "Bills, income and transfers", addBtn),
+      U.h("div", { class: "panel-body due-list" },
+        shown.length
+          ? shown.map(function (item) {
+            var r = item.rec;
+            var positive = r.type === "income";
+            return U.h("button", {
+              class: "due-row", type: "button",
+              onclick: function () { A.openRecurring(r); }
+            },
+              U.h("span", { class: "due-icon " + (positive ? "in" : r.type === "save" ? "save" : "") }, U.icon(H.recIcon(r, state), 16)),
+              U.h("span", { class: "due-main" },
+                U.h("b", {}, H.recName(r, state)),
+                U.h("span", {}, (item.days === 0 ? "Due today" : item.days === 1 ? "Due tomorrow" : "Due in " + item.days + " days") + " · " + U.fmtDate(item.date))
+              ),
+              U.h("span", { class: "due-amt num" + (positive ? " in" : "") }, (positive ? "+ " : "− ") + U.money(r.amount))
+            );
+          })
+          : U.empty("calendar", "No scheduled money yet",
+            "Add rent, subscriptions, salary or a monthly transfer. Nest posts it once a month.",
+            "Add schedule", function () { A.openRecurring(null); })
+      )
+    );
+
+    return U.h("div", { class: "money-row" }, safePanel, upcomingPanel);
+  }
+
   function panelsRow(state) {
     var key = S.keyOf(new Date());
     var cats = S.spendingByCategory(state, key).filter(function (c) { return c.spent > 0; }).slice(0, 4);
@@ -304,6 +402,7 @@
     if (state.sample && !state.sampleDismissed) root.appendChild(sampleBanner(state));
     root.appendChild(hero(state));
     root.appendChild(statsRow(state));
+    root.appendChild(moneyRow(state));
     root.appendChild(chartsRow(state));
     root.appendChild(panelsRow(state));
     var ins = insights(state);

@@ -74,6 +74,9 @@
         </nav>
 
         <div class="topbar-actions">
+          <button class="icon-btn" id="help-app" type="button" aria-label="Help and guide"></button>
+          <button class="icon-btn" id="install-app" type="button" aria-label="Install Nest on this device"></button>
+          <button class="icon-btn" id="share-app" type="button" aria-label="Share or show the QR code"></button>
           <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch theme"></button>
           <button class="icon-btn" id="open-settings" type="button" data-view="settings" aria-label="Settings"></button>
           <button class="btn primary" id="add-entry" type="button" aria-label="New entry">
@@ -97,7 +100,12 @@
 
   <noscript><p class="noscript">Nest needs JavaScript enabled to work.</p></noscript>
 
+  <script src="assets/version.js"></script>
   <script src="assets/splash.js"></script>
+  <script src="assets/qrcode.js"></script>
+  <script src="assets/install.js"></script>
+  <script src="assets/share.js"></script>
+  <script src="assets/help.js"></script>
   <script src="assets/lock.js"></script>
   <script src="assets/store.js"></script>
   <script src="assets/ui.js"></script>
@@ -106,14 +114,6 @@
   <script src="assets/views.js"></script>
   <script src="assets/views2.js"></script>
   <script src="assets/views3.js"></script>
-  <script>
-    // Installs the offline shell when served over http(s). Opening the file
-    // directly still works; browsers only allow service workers on a server.
-    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
-      window.addEventListener("load", function () {
-        navigator.serviceWorker.register("sw.js").catch(function () {});
-      });
-    }
-  </script>
+  <script src="assets/update.js"></script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 {
   "name": "Nest — savings & spending",
   "short_name": "Nest",
-  "description": "A calm, private money app for households. Track savings goals, everyday spending and budgets. Works offline, no account needed.",
-  "id": "/",
+  "description": "A calm, private money app for households. Track savings goals, everyday spending, bills and budgets. Your account and figures stay on your device, and it works offline.",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

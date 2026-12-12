@@ -2,6 +2,10 @@
    Nest — liquid glass design system
    ============================================================ */
 
+[hidden] {
+  display: none !important;
+}
+
 :root {
   --bg: #eef2ec;
   --text: #0d1512;
@@ -557,7 +561,7 @@ textarea.input { height: auto; min-height: 78px; padding: 11px 14px; resize: ver
 .overlay {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 500;
   display: grid;
   place-items: center;
   padding: 18px;

@@ -130,6 +130,102 @@
     );
     amountInput.id = "tx-amount";
 
+    var searchInput = U.h("input", {
+      class: "input", type: "search", id: "entry-search",
+      placeholder: "Rent, fuel, salary, a note…", "aria-label": "Search past entries to repeat",
+      autocomplete: "off"
+    });
+    var searchResults = U.h("div", { class: "entry-matches", hidden: true });
+    var searchField = U.h("div", { class: "field entry-search" },
+      U.h("label", { for: "entry-search" }, "Repeat a past entry"),
+      searchInput,
+      searchResults,
+      U.h("p", { class: "hint" }, "Search your saved entries to pre-fill this one. You can still change everything before saving.")
+    );
+
+    function elName(list, id) {
+      for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].name;
+      return "";
+    }
+
+    function matchTitle(t) {
+      if (t.type === "save" || t.type === "withdraw") return elName(state.goals, t.goalId) || "General savings";
+      if (t.type === "expense") return elName(state.categories, t.categoryId) || "Uncategorised spending";
+      return "Money received";
+    }
+
+    function applyMatch(t) {
+      setType(t.type);
+      amountInput.value = String(t.amount);
+      noteInput.value = t.note || "";
+      dateInput.value = S.todayISO();
+      var memberSel = memberWrap.querySelector("select");
+      if (memberSel) memberSel.value = t.memberId || "";
+      if (goalSelect) goalSelect.value = t.goalId || "";
+      if (catSelect) {
+        catSelect.value = t.categoryId || "";
+        catSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      searchInput.value = "";
+      U.clear(searchResults);
+      searchResults.hidden = true;
+      setAmountError("");
+      amountInput.focus();
+    }
+
+    function renderMatches(query) {
+      U.clear(searchResults);
+      var q = String(query || "").trim().toLowerCase();
+      if (q.length < 2) { searchResults.hidden = true; return; }
+      var seen = {};
+      var found = [];
+      state.transactions.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : 0; }).forEach(function (t) {
+        if (found.length >= 6) return;
+        var cat = elName(state.categories, t.categoryId);
+        var goal = elName(state.goals, t.goalId);
+        var person = elName(state.members, t.memberId);
+        var hay = [t.note, cat, goal, person, matchTitle(t), String(t.amount)].join(" ").toLowerCase();
+        if (hay.indexOf(q) < 0) return;
+        var sig = [t.type, t.amount, t.note, t.categoryId, t.goalId, t.memberId].join("|");
+        if (seen[sig]) return;
+        seen[sig] = 1;
+        found.push(t);
+      });
+      if (!found.length) {
+        searchResults.appendChild(U.h("p", { class: "hint entry-no-match" }, "No saved entry matches that. You can still add it below."));
+        searchResults.hidden = false;
+        return;
+      }
+      found.forEach(function (t) {
+        searchResults.appendChild(U.h("button", {
+          class: "entry-match", type: "button", onclick: function () { applyMatch(t); }
+        },
+          U.h("span", { class: "entry-match-icon" }, U.icon(matchIcon(t), 15)),
+          U.h("span", { class: "entry-match-body" },
+            U.h("b", {}, t.note || matchTitle(t)),
+            U.h("span", {}, matchTitle(t) + " · " + U.fmtDate(t.date) + (t.memberId ? " · " + elName(state.members, t.memberId) : ""))
+          ),
+          U.h("span", { class: "entry-match-amt" }, U.money(t.amount))
+        ));
+      });
+      searchResults.hidden = false;
+    }
+
+    function matchIcon(t) {
+      if (t.type === "expense") {
+        var cat = null;
+        state.categories.forEach(function (c) { if (c.id === t.categoryId) cat = c; });
+        return cat ? cat.icon : "cart";
+      }
+      if (t.type === "income") return "arrow-down";
+      if (t.type === "withdraw") return "arrow-up";
+      var goal = null;
+      state.goals.forEach(function (g) { if (g.id === t.goalId) goal = g; });
+      return goal ? goal.icon : "piggy";
+    }
+
+    searchInput.addEventListener("input", function () { renderMatches(searchInput.value); });
+
     var dateInput = U.h("input", { class: "input", type: "date", value: S.todayISO() });
     var memberWrap = selectEl(
       [{ value: "", label: "Household" }].concat(state.members.map(function (m) { return { value: m.id, label: m.name }; })),
@@ -218,6 +314,7 @@
       class: "form", novalidate: true,
       onsubmit: function (e) { e.preventDefault(); submit(); }
     },
+      searchField,
       amountField,
       U.h("div", { class: "field" }, U.h("span", { class: "field-label" }, "Type"), seg),
       ctx,
@@ -511,6 +608,38 @@
     var settingsBtn = document.getElementById("open-settings");
     if (settingsBtn && !settingsBtn.firstChild) settingsBtn.appendChild(U.icon("sliders", 18));
 
+    postRecurring();
+
+    var helpBtn = document.getElementById("help-app");
+    if (helpBtn) {
+      if (!helpBtn.firstChild) helpBtn.appendChild(U.icon("help", 18));
+      helpBtn.addEventListener("click", function () {
+        if (window.NestHelp) window.NestHelp.open();
+      });
+    }
+
+    var installBtn = document.getElementById("install-app");
+    if (installBtn) {
+      if (!installBtn.firstChild) installBtn.appendChild(U.icon("download", 18));
+      installBtn.addEventListener("click", function () {
+        if (window.NestShare) window.NestShare.install();
+      });
+      var refreshInstall = function () {
+        var done = !!(window.NestInstall && window.NestInstall.installed());
+        installBtn.hidden = done;
+      };
+      refreshInstall();
+      window.addEventListener("nest:install", refreshInstall);
+    }
+
+    var shareBtn = document.getElementById("share-app");
+    if (shareBtn) {
+      if (!shareBtn.firstChild) shareBtn.appendChild(U.icon("share", 18));
+      shareBtn.addEventListener("click", function () {
+        if (window.NestShare) window.NestShare.open();
+      });
+    }
+
     document.addEventListener("click", onNavClick);
     window.addEventListener("popstate", function () {
       var v = readHash();
@@ -537,6 +666,31 @@
 
     window.addEventListener("nest:account", function () {
       if (current === "settings") render();
+    });
+
+    window.setInterval(function () {
+      if (!document.body.classList.contains("nest-locked")) postRecurring();
+    }, 60 * 60 * 1000);
+  }
+
+  function postRecurring() {
+    var posted = S.postDueRecurring(App.state);
+    if (!posted.length) return;
+    persist();
+    var ids = posted.map(function (t) { return t.id; });
+    var recIds = posted.map(function (t) { return t.recurringId; });
+    U.toast(posted.length + (posted.length === 1 ? " recurring entry added" : " recurring entries added"), {
+      action: {
+        label: "Undo",
+        fn: function () {
+          App.state.transactions = App.state.transactions.filter(function (t) { return ids.indexOf(t.id) < 0; });
+          App.state.recurring.forEach(function (r) {
+            if (recIds.indexOf(r.id) >= 0) r.lastRun = "";
+          });
+          persist();
+          render();
+        }
+      }
     });
   }
 

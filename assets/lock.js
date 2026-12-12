@@ -222,6 +222,37 @@
     document.documentElement.classList.remove("nest-locked");
   }
 
+  function utilityRow() {
+    return el("div", { class: "lock-utility" }, [
+      el("button", {
+        class: "link-btn",
+        type: "button",
+        text: "Help",
+        onclick: function () {
+          if (window.NestHelp) window.NestHelp.open();
+        },
+      }),
+      el("span", { class: "lock-utility-dot", "aria-hidden": "true", text: "·" }),
+      el("button", {
+        class: "link-btn",
+        type: "button",
+        text: "Install app",
+        onclick: function () {
+          if (window.NestShare) window.NestShare.install();
+        },
+      }),
+      el("span", { class: "lock-utility-dot", "aria-hidden": "true", text: "·" }),
+      el("button", {
+        class: "link-btn",
+        type: "button",
+        text: "Share app",
+        onclick: function () {
+          if (window.NestShare) window.NestShare.open();
+        },
+      }),
+    ]);
+  }
+
   function screen(options) {
     var root = mount();
     root.innerHTML = "";
@@ -234,6 +265,7 @@
       error,
       el("button", { class: "btn primary lock-submit", type: "submit", text: options.submit || "Unlock" }),
       options.footer ? el("div", { class: "lock-links" }, options.footer) : null,
+      utilityRow(),
       el("p", { class: "lock-note", text: "Stored on this device only. Nest never sends your password anywhere." }),
     ]);
     card.addEventListener("submit", function (event) {
@@ -685,6 +717,15 @@
     if (!record) return;
     clearSession();
     stopWatching();
+
+    // Any sheet that was open belongs to the unlocked app. Close it so the
+    // lock screen is the only thing on screen.
+    var modalRoot = document.getElementById("modal-root");
+    if (modalRoot) {
+      while (modalRoot.firstChild) modalRoot.removeChild(modalRoot.firstChild);
+    }
+    document.body.style.overflow = "";
+
     showUnlock(null);
   }
 
